@@ -12,10 +12,12 @@ public class ClientCollection<T> {
 	private class Client {
 		final String id;
 		final T client;
+		long registrationTimestamp;
 
 		Client(String id, T client) {
 			this.id = id;
 			this.client = client;
+			this.registrationTimestamp = System.currentTimeMillis();
 		}
 	}
 
@@ -51,6 +53,19 @@ public class ClientCollection<T> {
 
 	public T getClient(int index) {
 		return clients.get(index).client;
+	}
+
+	public String getId(int index) {
+		return clients.get(index).id;
+	}
+
+	public long getRegistrationTimestamp(int index) {
+		return clients.get(index).registrationTimestamp;
+	}
+
+	public ClientCollection<T> updateRegistrationTimestamp(int index) {
+		clients.get(index).registrationTimestamp = System.currentTimeMillis();
+		return this;
 	}
 
 	public int size() {

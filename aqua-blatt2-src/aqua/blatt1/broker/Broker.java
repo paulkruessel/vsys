@@ -3,6 +3,8 @@ package aqua.blatt1.broker;
 import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Timer;
+import java.util.TimerTask;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.locks.ReadWriteLock;
@@ -24,8 +26,12 @@ import messaging.Message;
 import aqua.blatt1.common.Direction;
 
 public class Broker {
+    private static final int LEASE_SECONDS = 10;
+    private static final long LEASE_CHECK_INTERVAL_MILLIS = 1000L;
+
     private ClientCollection<InetSocketAddress> clients;
     private final Endpoint ENDPOINT = new Endpoint(4711);
+    private final Timer leaseTimer = new Timer("LeaseExpirationTimer", true);
     private int idCounter = 0;
     private boolean isFirstClient = true;
 
@@ -36,6 +42,13 @@ public class Broker {
 
     public Broker() {
         clients = new ClientCollection<InetSocketAddress>();
+
+        leaseTimer.scheduleAtFixedRate(new TimerTask() {
+            @Override
+            public void run() {
+                deregisterExpiredClients();
+            }
+        }, LEASE_CHECK_INTERVAL_MILLIS, LEASE_CHECK_INTERVAL_MILLIS);
 
         stopThread = new Thread(() -> {
             try {
@@ -59,17 +72,25 @@ public class Broker {
             executor.execute(bt);
         }
         executor.shutdown();
+        leaseTimer.cancel();
     }
 
     private void register(Message msg) {
         rwLock.writeLock().lock();
         try {
             InetSocketAddress addr = msg.getSender();
+            int existingIndex = clients.indexOf(addr);
+            if (existingIndex >= 0) {
+                clients.updateRegistrationTimestamp(existingIndex);
+                ENDPOINT.send(addr, new RegisterResponse(clients.getId(existingIndex), LEASE_SECONDS));
+                return;
+            }
+
             String id = "Tank" + idCounter++;
 
             clients.add(id, addr);
 
-            RegisterResponse regRes = new RegisterResponse(id);
+            RegisterResponse regRes = new RegisterResponse(id, LEASE_SECONDS);
             ENDPOINT.send(addr, regRes);
 
             // Send new neighbor update to the clients
@@ -97,35 +118,54 @@ public class Broker {
             }
         } finally {
             rwLock.writeLock().unlock();
-        } 
+        }
     }
 
     private void deregister(Message msg) {
         rwLock.writeLock().lock();
         try {
             DeregisterRequest req = (DeregisterRequest) msg.getPayload();
-            int index = clients.indexOf(req.getId());
-
-            InetSocketAddress leftNeighbour = clients.getLeftNeighorOf(index);
-            InetSocketAddress rightNeighbour = clients.getRightNeighorOf(index);
-
-            clients.remove(index);
-
-            if (clients.size() == 0) {
-                isFirstClient = true;
-                return;
-            }
-
-            //an den rechten Nachbarn
-            ENDPOINT.send(rightNeighbour, new NeighbourUpdate(leftNeighbour, Direction.LEFT));
-            ENDPOINT.send(rightNeighbour, new NeighbourUpdate(clients.getRightNeighorOf(clients.indexOf(rightNeighbour)), Direction.RIGHT));
-
-            //an den linken Nachbarn
-            ENDPOINT.send(leftNeighbour, new NeighbourUpdate(clients.getLeftNeighorOf(clients.indexOf(leftNeighbour)), Direction.LEFT));
-            ENDPOINT.send(leftNeighbour, new NeighbourUpdate(rightNeighbour, Direction.RIGHT));
+            deregisterClient(req.getId());
         } finally {
             rwLock.writeLock().unlock();
-        } 
+        }
+    }
+
+    private void deregisterExpiredClients() {
+        rwLock.writeLock().lock();
+        try {
+            long now = System.currentTimeMillis();
+            long leaseMillis = LEASE_SECONDS * 1000L;
+            for (int i = clients.size() - 1; i >= 0; i--) {
+                if (now - clients.getRegistrationTimestamp(i) >= leaseMillis) {
+                    deregisterClient(clients.getId(i));
+                }
+            }
+        } finally {
+            rwLock.writeLock().unlock();
+        }
+    }
+
+    private void deregisterClient(String id) {
+        int index = clients.indexOf(id);
+        if (index < 0) {
+            return;
+        }
+
+        InetSocketAddress leftNeighbour = clients.getLeftNeighorOf(index);
+        InetSocketAddress rightNeighbour = clients.getRightNeighorOf(index);
+
+        clients.remove(index);
+
+        if (clients.size() == 0) {
+            isFirstClient = true;
+            return;
+        }
+
+        ENDPOINT.send(rightNeighbour, new NeighbourUpdate(leftNeighbour, Direction.LEFT));
+        ENDPOINT.send(rightNeighbour, new NeighbourUpdate(clients.getRightNeighorOf(clients.indexOf(rightNeighbour)), Direction.RIGHT));
+        ENDPOINT.send(leftNeighbour, new NeighbourUpdate(clients.getLeftNeighorOf(clients.indexOf(leftNeighbour)), Direction.LEFT));
+        ENDPOINT.send(leftNeighbour, new NeighbourUpdate(rightNeighbour, Direction.RIGHT));
     }
 
     private void handoffFish(Message msg) {

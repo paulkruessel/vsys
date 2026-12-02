@@ -1,6 +1,9 @@
 package aqua.blatt1.client;
 
 import java.net.InetSocketAddress;
+import java.util.Timer;
+import java.util.TimerTask;
+import java.util.concurrent.TimeUnit;
 
 import messaging.Endpoint;
 import messaging.Message;
@@ -61,6 +64,10 @@ public class ClientCommunicator {
 
 	public class ClientReceiver extends Thread {
 		private final TankModel tankModel;
+		private final ClientForwarder forwarder = new ClientForwarder();
+		private final Timer registrationTimer = new Timer("RegistrationTimer", true);
+		private TimerTask registrationTask;
+		private String registeredId;
 
 		private ClientReceiver(TankModel tankModel) {
 			this.tankModel = tankModel;
@@ -71,8 +78,14 @@ public class ClientCommunicator {
 			while (!isInterrupted()) {
 				Message msg = endpoint.blockingReceive();
 
-				if (msg.getPayload() instanceof RegisterResponse)
-					tankModel.onRegistration(((RegisterResponse) msg.getPayload()).getId());
+				if (msg.getPayload() instanceof RegisterResponse) {
+					RegisterResponse response = (RegisterResponse) msg.getPayload();
+					scheduleReregistration(response.getLease());
+					if (!response.getId().equals(registeredId)) {
+						tankModel.onRegistration(response.getId());
+						registeredId = response.getId();
+					}
+				}
 
 				if (msg.getPayload() instanceof HandoffRequest)
 					tankModel.receiveFish(((HandoffRequest) msg.getPayload()).getFish(), msg.getSender());
@@ -109,7 +122,23 @@ public class ClientCommunicator {
 				}
 
 			}
+			registrationTimer.cancel();
 			System.out.println("Receiver stopped.");
+		}
+
+		private void scheduleReregistration(int leaseSeconds) {
+			if (registrationTask != null) {
+				registrationTask.cancel();
+			}
+
+			long delay = TimeUnit.SECONDS.toMillis(leaseSeconds) / 2;
+			registrationTask = new TimerTask() {
+				@Override
+				public void run() {
+					forwarder.register();
+				}
+			};
+			registrationTimer.schedule(registrationTask, delay);
 		}
 	}
 
