@@ -1,6 +1,8 @@
 package aqua.blatt1.broker;
 
 import java.net.InetSocketAddress;
+import java.util.Timer;
+import java.util.TimerTask;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.locks.ReadWriteLock;
@@ -32,6 +34,10 @@ public class Broker {
 
     private Thread stopThread;
 
+    private long leaseTime = 5L * 1000; // 5 Sekunden
+    private Timer timer = new Timer(true);
+    private TimerTask removeOldClients;
+
     public Broker() {
         clients = new ClientCollection<InetSocketAddress>();
 
@@ -45,7 +51,52 @@ public class Broker {
             System.exit(0);
         });
 
+        removeOldClients = new TimerTask() {
+            @Override 
+			public void run() {
+			    rwLock.writeLock().lock();
+                try {
+                    for (String id : clients.getOldClients(leaseTime)) {
+                        removeClient(id);
+                    }
+                } finally {
+                    rwLock.writeLock().unlock();
+                }
+			}
+        };
+
+        timer.schedule(removeOldClients, 1000, 1000);
+
         stopThread.start();
+    }
+
+    private void removeClient(String id) {
+        int index = clients.indexOf(id);
+        if (index == -1) {
+            return;
+        }
+
+        InetSocketAddress leftNeighbour = clients.getLeftNeighorOf(index);
+        InetSocketAddress rightNeighbour = clients.getRightNeighorOf(index);
+
+        clients.remove(index);
+
+        if (clients.size() == 0) {
+            isFirstClient = true;
+            return;
+        }
+
+        ENDPOINT.send(leftNeighbour, new NeighbourUpdate(rightNeighbour, Direction.RIGHT));
+        ENDPOINT.send(rightNeighbour, new NeighbourUpdate(leftNeighbour, Direction.LEFT));
+    }
+
+    private void deregister(Message msg) {
+        rwLock.writeLock().lock();
+        try {
+            removeClient(((DeregisterRequest) msg.getPayload()).getId());
+        } finally {
+            rwLock.writeLock().unlock();
+        }
     }
 
     public void broker() {
@@ -62,12 +113,19 @@ public class Broker {
     private void register(Message msg) {
         rwLock.writeLock().lock();
         try {
+            if (clients.contains(msg.getSender())) {
+                RegisterResponse regRes = new RegisterResponse(clients.getClientId(msg.getSender()), leaseTime);
+                clients.updateTimestamp(msg.getSender());
+                ENDPOINT.send(msg.getSender(), regRes);
+                return;
+            }
+
             InetSocketAddress addr = msg.getSender();
             String id = "Tank" + idCounter++;
 
             clients.add(id, addr);
 
-            RegisterResponse regRes = new RegisterResponse(id);
+            RegisterResponse regRes = new RegisterResponse(id, leaseTime);
             ENDPOINT.send(addr, regRes);
 
             // Send new neighbor update to the clients
@@ -93,34 +151,6 @@ public class Broker {
                 isFirstClient = false;
                 ENDPOINT.send(addr, new Token());
             }
-        } finally {
-            rwLock.writeLock().unlock();
-        } 
-    }
-
-    private void deregister(Message msg) {
-        rwLock.writeLock().lock();
-        try {
-            DeregisterRequest req = (DeregisterRequest) msg.getPayload();
-            int index = clients.indexOf(req.getId());
-
-            InetSocketAddress leftNeighbour = clients.getLeftNeighorOf(index);
-            InetSocketAddress rightNeighbour = clients.getRightNeighorOf(index);
-
-            clients.remove(index);
-
-            if (clients.size() == 0) {
-                isFirstClient = true;
-                return;
-            }
-
-            //an den rechten Nachbarn
-            ENDPOINT.send(rightNeighbour, new NeighbourUpdate(leftNeighbour, Direction.LEFT));
-            ENDPOINT.send(rightNeighbour, new NeighbourUpdate(clients.getRightNeighorOf(clients.indexOf(rightNeighbour)), Direction.RIGHT));
-
-            //an den linken Nachbarn
-            ENDPOINT.send(leftNeighbour, new NeighbourUpdate(clients.getLeftNeighorOf(clients.indexOf(leftNeighbour)), Direction.LEFT));
-            ENDPOINT.send(leftNeighbour, new NeighbourUpdate(rightNeighbour, Direction.RIGHT));
         } finally {
             rwLock.writeLock().unlock();
         } 
@@ -154,12 +184,18 @@ public class Broker {
     }
 
     private void resolveName(Message msg) {
-        NameResolutionRequest request = (NameResolutionRequest) msg.getPayload();
-
-        InetSocketAddress targetAddress = clients.getClientById(request.getTargetId());
-        NameResolutionResponse response = new NameResolutionResponse(targetAddress, request.getRequestId());
-
-        ENDPOINT.send(msg.getSender(), response);
+        rwLock.readLock().lock();
+        try {
+            NameResolutionRequest request = (NameResolutionRequest) msg.getPayload();
+            int index = clients.indexOf(request.getTargetId());
+            if (index == -1) {
+                return;
+            }
+            InetSocketAddress targetAddress = clients.getClientByIndex(index);
+            ENDPOINT.send(msg.getSender(), new NameResolutionResponse(targetAddress, request.getRequestId()));
+        } finally {
+            rwLock.readLock().unlock();
+        }
     }
 
     private class BrokerTask implements Runnable {

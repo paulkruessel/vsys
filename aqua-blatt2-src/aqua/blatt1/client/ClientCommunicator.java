@@ -82,8 +82,8 @@ public class ClientCommunicator {
 			while (!isInterrupted()) {
 				Message msg = endpoint.blockingReceive();
 
-				if (msg.getPayload() instanceof RegisterResponse)
-					tankModel.onRegistration(((RegisterResponse) msg.getPayload()).getId());
+				if (msg.getPayload() instanceof RegisterResponse response)
+					tankModel.onRegistration(response.getId(), response.getLeaseTime());
 
 				if (msg.getPayload() instanceof HandoffRequest)
 					tankModel.receiveFish(((HandoffRequest) msg.getPayload()).getFish());
@@ -105,7 +105,7 @@ public class ClientCommunicator {
 				}
 
 				if (msg.getPayload() instanceof LocationRequest request) {
-					tankModel.locateFishGlobally(request.getFishId());
+					tankModel.locateFishLocally(request.getFishId());
 				}
 
 				if (msg.getPayload() instanceof NameResolutionResponse response) {

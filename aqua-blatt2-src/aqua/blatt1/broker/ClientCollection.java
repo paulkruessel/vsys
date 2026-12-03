@@ -14,10 +14,16 @@ public class ClientCollection<T> {
 	private class Client {
 		final String id;
 		final T client;
+		long timestamp;
 
-		Client(String id, T client) {
+		Client(String id, T client, long timestamp) {
 			this.id = id;
 			this.client = client;
+			this.timestamp = timestamp;
+		}
+
+		public void updateTimestamp() {
+			timestamp = System.currentTimeMillis();
 		}
 	}
 
@@ -30,8 +36,10 @@ public class ClientCollection<T> {
 	}
 
 	public ClientCollection<T> add(String id, T client) {
-		clients.add(new Client(id, client));
-		clientMap.put(id, new Client(id, client));
+		long timestamp = System.currentTimeMillis();
+		Client newClient = new Client(id, client, timestamp);
+		clients.add(newClient);
+		clientMap.put(id, newClient);
 		return this;
 	}
 
@@ -73,6 +81,23 @@ public class ClientCollection<T> {
 
 	public T getRightNeighorOf(int index) {
 		return index < clients.size() - 1 ? clients.get(index + 1).client : clients.get(0).client;
+	}
+
+	public boolean contains(T client) {
+		return this.indexOf(client) != -1;
+	}
+
+	public String getClientId(T client) {
+		return clients.stream().filter(c -> c.client.equals(client)).findFirst().get().id;
+	}
+
+	public void updateTimestamp(T client) {
+		Client clientToUpdate = clients.get(indexOf(client));
+		clientToUpdate.updateTimestamp();
+	}
+
+	public List<String> getOldClients(long leaseTime) {
+		return clients.stream().filter(c -> System.currentTimeMillis() - c.timestamp > leaseTime).map(c -> c.id).toList();
 	}
 
 }

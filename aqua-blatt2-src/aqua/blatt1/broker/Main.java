@@ -39,7 +39,7 @@ public class Main {
                         .inheritIO()
                         .start();
                 clients.add(client);
-                System.out.println("Client " + i + " von " + clientCount + " gestartet.");
+                System.out.println("Client " + i + " von " + clientCount + " gestartet (PID " + client.pid() + ").");
             } catch (IOException e) {
                 System.err.println("Client " + i + " konnte nicht gestartet werden: " + e.getMessage());
             } catch (InterruptedException e) {

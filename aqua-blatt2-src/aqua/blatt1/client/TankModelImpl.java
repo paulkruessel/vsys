@@ -29,7 +29,8 @@ public class TankModelImpl implements TankModel {
 	private InetSocketAddress rightNeighbor;
 
 	private boolean hasToken = false;
-	private final Timer timer = new Timer("TokenTimer", true);
+	private final Timer timer = new Timer(true);
+	private TimerTask tokenTimer;
 
 	// Blatt 4
 	private int localState;
@@ -45,6 +46,11 @@ public class TankModelImpl implements TankModel {
 	// Blatt 5
 	private final Map<String, Optional<InetSocketAddress>> homeAgent = new ConcurrentHashMap<>();
 
+	// Blatt 6
+	private TimerTask leaseTimer;
+	private final double leaseTimeBufferRelative = 0.2;
+	private boolean isFirstRegister = true;
+
 	public TankModelImpl(ClientCommunicator.ClientForwarder forwarder) {
 		this.fishies = Collections.newSetFromMap(new ConcurrentHashMap<FishModel, Boolean>());
 		this.forwarder = forwarder;
@@ -59,9 +65,22 @@ public class TankModelImpl implements TankModel {
 		}
 	}
 	@Override
-	synchronized public void onRegistration(String id) {
+	synchronized public void onRegistration(String id, long leaseTime) {
 		this.id = id;
-		newFish(WIDTH - FishModel.getXSize(), rand.nextInt(HEIGHT - FishModel.getYSize()));
+		if (isFirstRegister) {
+			newFish(WIDTH - FishModel.getXSize(), rand.nextInt(HEIGHT - FishModel.getYSize()));
+			isFirstRegister = false;
+		}
+		this.leaseTimer = new TimerTask() {
+			@Override 
+			public void run() {
+				synchronized (TankModelImpl.this) {
+					forwarder.register();
+				}
+			}
+		};
+		double timerDuration = leaseTime - leaseTime * leaseTimeBufferRelative ;
+		this.timer.schedule(leaseTimer, (long) timerDuration);
 	}
 
 	@Override
@@ -188,7 +207,7 @@ public class TankModelImpl implements TankModel {
 	synchronized public void receiveToken() {
 		hasToken = true;
 
-		timer.schedule(new TimerTask() {
+		tokenTimer = new TimerTask() {
 			@Override 
 			public void run() {
 				synchronized (TankModelImpl.this) {
@@ -196,7 +215,9 @@ public class TankModelImpl implements TankModel {
 					forwarder.sendToken(leftNeighbor);
 				}
 			}
-    	}, 2000L);
+    	};
+
+		timer.schedule(tokenTimer, 2000L);
 		
 	}
 
