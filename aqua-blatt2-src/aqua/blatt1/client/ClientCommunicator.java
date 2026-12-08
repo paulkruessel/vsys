@@ -7,15 +7,16 @@ import java.util.concurrent.TimeUnit;
 
 import messaging.Endpoint;
 import messaging.Message;
+import aqua.blatt1.broker.SecureEndpoint;
 import aqua.blatt1.common.FishModel;
 import aqua.blatt1.common.Properties;
 import aqua.blatt1.common.msgtypes.*;
 
 public class ClientCommunicator {
-	private final Endpoint endpoint;
+	private final SecureEndpoint endpoint;
 
 	public ClientCommunicator() {
-		endpoint = new Endpoint();
+		endpoint = new SecureEndpoint();
 	}
 
 	public class ClientForwarder {

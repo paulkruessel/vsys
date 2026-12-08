@@ -30,7 +30,7 @@ public class Broker {
     private static final long LEASE_CHECK_INTERVAL_MILLIS = 1000L;
 
     private ClientCollection<InetSocketAddress> clients;
-    private final Endpoint ENDPOINT = new Endpoint(4711);
+    private final SecureEndpoint ENDPOINT = new SecureEndpoint(4711);
     private final Timer leaseTimer = new Timer("LeaseExpirationTimer", true);
     private int idCounter = 0;
     private boolean isFirstClient = true;
