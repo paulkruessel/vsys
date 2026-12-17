@@ -6,6 +6,20 @@
     "configurations": [
         {
             "type": "java",
+            "name": "Poisoner",
+            "request": "launch",
+            "mainClass": "aqua.blatt1.broker.Poisoner",
+            "projectName": "aqua-blatt2-src_d37c0620"
+        },
+        {
+            "type": "java",
+            "name": "Aqualife",
+            "request": "launch",
+            "mainClass": "aqua.blatt1.client.Aqualife",
+            "projectName": "aqua-blatt2-src_d37c0620"
+        },
+        {
+            "type": "java",
             "name": "Main",
             "request": "launch",
             "mainClass": "aqua.blatt1.broker.Main",
