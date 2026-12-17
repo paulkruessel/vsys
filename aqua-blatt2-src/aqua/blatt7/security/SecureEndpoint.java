@@ -3,7 +3,6 @@ package aqua.blatt7.security;
 import java.io.IOException;
 import java.io.Serializable;
 import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.Key;
 import java.security.KeyPair;
@@ -19,7 +18,6 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.NoSuchPaddingException;
 import javax.crypto.SealedObject;
 import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
 
 import aqua.blatt1.common.msgtypes.KeyExchangeMessage;
 import messaging.Endpoint;
@@ -27,12 +25,8 @@ import messaging.Message;
 
 public class SecureEndpoint extends Endpoint {
 
-    private final SecretKeySpec SECRET_KEY = new SecretKeySpec("CAFEBABECAFEBABE".getBytes(StandardCharsets.UTF_8), "AES");
     private final Endpoint ENDPOINT;
-    private Cipher encryptCipher;
-    private Cipher decryptCipher;
 
-    private KeyPairGenerator keyPairGenerator;
     private KeyPair keyPair;
     private final Map<InetSocketAddress, CipherPair> SESSIONS = new ConcurrentHashMap<>();
 
@@ -43,7 +37,7 @@ public class SecureEndpoint extends Endpoint {
         super();
         ENDPOINT = new Endpoint(port);
         try {
-            initializeCiphers();
+            initializeKeyPair();
         } catch (NoSuchAlgorithmException | NoSuchPaddingException | InvalidKeyException e) {
             throw new RuntimeException(e);
         }
@@ -53,22 +47,16 @@ public class SecureEndpoint extends Endpoint {
         super();
         ENDPOINT = new Endpoint();
         try {
-            initializeCiphers();
+            initializeKeyPair();
         } catch (NoSuchAlgorithmException | NoSuchPaddingException | InvalidKeyException e) {
             throw new RuntimeException(e);
         }
     }
 
-    private void initializeCiphers() throws NoSuchAlgorithmException, NoSuchPaddingException, InvalidKeyException {
-        keyPairGenerator = KeyPairGenerator.getInstance("RSA");
+    private void initializeKeyPair() throws NoSuchAlgorithmException, NoSuchPaddingException, InvalidKeyException {
+        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
         keyPairGenerator.initialize(2048);
         keyPair = keyPairGenerator.generateKeyPair();
-
-        encryptCipher = Cipher.getInstance("AES");
-        encryptCipher.init(Cipher.ENCRYPT_MODE, SECRET_KEY);
-
-        decryptCipher = Cipher.getInstance("AES");
-        decryptCipher.init(Cipher.DECRYPT_MODE, SECRET_KEY);
     }
 
     @Override
@@ -77,8 +65,7 @@ public class SecureEndpoint extends Endpoint {
             exchangeKeys(target);
         }
         CipherPair sessionPair = SESSIONS.get(target);
-        Serializable encryptedPayload = encryptPayload(payload, sessionPair.getEncryptCipher());
-        ENDPOINT.send(target, encryptedPayload);
+        ENDPOINT.send(target, encryptPayload(payload, sessionPair.getEncryptCipher()));
     }
 
     private CipherPair exchangeKeys(InetSocketAddress target) {
@@ -202,8 +189,7 @@ public class SecureEndpoint extends Endpoint {
     private void processKeyExchangeMessage(InetSocketAddress sender, KeyExchangeMessage exchangeMessage) {
         if (exchangeMessage.getWrappedKey() != null) {
             receiveWrappedSessionKeyMessage(sender, exchangeMessage.getWrappedKey());
-        }
-        if (exchangeMessage.getKey() != null) {
+        } else if (exchangeMessage.getKey() != null) {
             receivePublicKeyMessage(sender, exchangeMessage.getKey());
         }
     }
