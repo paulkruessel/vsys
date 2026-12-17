@@ -18,12 +18,13 @@ import aqua.blatt1.common.msgtypes.SnapshotMarker;
 import aqua.blatt1.common.msgtypes.SnapshotToken;
 import aqua.blatt1.common.msgtypes.NeighbourUpdate;
 import aqua.blatt1.common.msgtypes.Token;
+import aqua.blatt7.security.SecureEndpoint;
 
 public class ClientCommunicator {
 	private final Endpoint endpoint;
 
 	public ClientCommunicator() {
-		endpoint = new Endpoint();
+		endpoint = new SecureEndpoint();
 	}
 
 	public class ClientForwarder {

@@ -6,13 +6,14 @@ import javax.swing.JOptionPane;
 
 import messaging.Endpoint;
 import aqua.blatt1.common.Properties;
+import aqua.blatt7.security.SecureEndpoint;
 
 public class Poisoner {
 	private final Endpoint endpoint;
 	private final InetSocketAddress broker;
 
 	public Poisoner() {
-		this.endpoint = new Endpoint();
+		this.endpoint = new SecureEndpoint();
 		this.broker = new InetSocketAddress(Properties.HOST, Properties.PORT);
 	}
 

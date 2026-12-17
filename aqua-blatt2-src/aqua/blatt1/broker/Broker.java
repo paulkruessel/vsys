@@ -19,13 +19,14 @@ import aqua.blatt1.common.msgtypes.NeighbourUpdate;
 import aqua.blatt1.common.msgtypes.RegisterRequest;
 import aqua.blatt1.common.msgtypes.RegisterResponse;
 import aqua.blatt1.common.msgtypes.Token;
+import aqua.blatt7.security.SecureEndpoint;
 import messaging.Endpoint;
 import messaging.Message;
 import aqua.blatt1.common.Direction;
 
 public class Broker {
     private ClientCollection<InetSocketAddress> clients;
-    private final Endpoint ENDPOINT = new Endpoint(4711);
+    private final Endpoint ENDPOINT = new SecureEndpoint(4711);
     private int idCounter = 0;
     private boolean isFirstClient = true;
 
