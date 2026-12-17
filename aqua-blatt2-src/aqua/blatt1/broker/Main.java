@@ -8,6 +8,7 @@ import java.util.List;
 public class Main {
 
     private static final int DEFAULT_CLIENTS = 3;
+    private static final boolean TOKEN_ENABLED = false;
     private static final long CLIENT_START_DELAY_MS = 500;
 
     /**
@@ -35,7 +36,7 @@ public class Main {
             try {
                 // kurz warten, damit der Broker bereit ist und die Clients nacheinander registriert werden
                 Thread.sleep(CLIENT_START_DELAY_MS);
-                Process client = new ProcessBuilder(javaBin, "-cp", classpath, "aqua.blatt1.client.Aqualife")
+                Process client = new ProcessBuilder(javaBin, "-Daqua.token=" + TOKEN_ENABLED, "-cp", classpath, "aqua.blatt1.client.Aqualife")
                         .inheritIO()
                         .start();
                 clients.add(client);

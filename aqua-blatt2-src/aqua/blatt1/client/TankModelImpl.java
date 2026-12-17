@@ -28,6 +28,7 @@ public class TankModelImpl implements TankModel {
 	private InetSocketAddress leftNeighbor;
 	private InetSocketAddress rightNeighbor;
 
+	private static final boolean TOKEN_ENABLED = Boolean.parseBoolean(System.getProperty("aqua.token", "true"));
 	private boolean hasToken = false;
 	private final Timer timer = new Timer(true);
 	private TimerTask tokenTimer;
@@ -138,12 +139,9 @@ public class TankModelImpl implements TankModel {
 			fish.update();
 
 			if (fish.hitsEdge()) {
-				if (hasToken()) {
-					if (fish.getDirection() == Direction.LEFT) {
-						forwarder.handOff(fish, leftNeighbor);
-					} else {
-						forwarder.handOff(fish, rightNeighbor);
-					}
+				InetSocketAddress target = fish.getDirection() == Direction.LEFT ? leftNeighbor : rightNeighbor;
+				if (hasToken() && target != null) {
+					forwarder.handOff(fish, target);
 				} else {
 					fish.reverse();
 				}
@@ -223,7 +221,7 @@ public class TankModelImpl implements TankModel {
 
 	@Override
 	public synchronized boolean hasToken() {
-		return hasToken;
+		return !TOKEN_ENABLED || hasToken;
 	}
 
 	@Override
