@@ -139,9 +139,6 @@ public class SecureEndpoint extends Endpoint {
             CipherPair pair = createPairFromSessionKey(sessionKey);
             
             SESSIONS.put(sender, pair);
-            // synchronized(SESSIONS) {
-            //     SESSIONS.notifyAll();
-            // }
             
         } catch (NoSuchAlgorithmException | InvalidKeyException | NoSuchPaddingException e) {
             throw new RuntimeException(e);
