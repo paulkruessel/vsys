@@ -9,7 +9,9 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 import javax.crypto.BadPaddingException;
 import javax.crypto.Cipher;
@@ -29,6 +31,7 @@ public class SecureEndpoint extends Endpoint {
 
     private KeyPair keyPair;
     private final Map<InetSocketAddress, CipherPair> SESSIONS = new ConcurrentHashMap<>();
+    private final Queue<Message> msgQueue = new ConcurrentLinkedQueue<>();
 
     private static final int MAX_ATTEMPTS = 3;
     private static final long TIMEOUT_MS = 1000;
@@ -74,15 +77,22 @@ public class SecureEndpoint extends Endpoint {
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             ENDPOINT.send(target, msg);
             long deadline = System.currentTimeMillis() + TIMEOUT_MS;
-
-            synchronized(SESSIONS) {
-                while (!SESSIONS.containsKey(target)) {
-                    long remaining = deadline - System.currentTimeMillis();
-                    if (remaining <= 0) {
-                        break;
+            while (!SESSIONS.containsKey(target)) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0) {
+                    break;
+                }
+                Message receivedMessage = ENDPOINT.nonBlockingReceive();
+                if (receivedMessage != null) {
+                    if (receivedMessage.getPayload() instanceof KeyExchangeMessage exchangeMessage) {
+                        processKeyExchangeMessage(receivedMessage.getSender(), exchangeMessage);
+                    } else {
+                        msgQueue.add(receivedMessage);
                     }
+                }
+                else {
                     try {
-                        SESSIONS.wait(remaining);
+                        Thread.sleep(10);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                         throw new RuntimeException(e);
@@ -128,10 +138,10 @@ public class SecureEndpoint extends Endpoint {
             
             CipherPair pair = createPairFromSessionKey(sessionKey);
             
-            synchronized(SESSIONS) {
-                SESSIONS.put(sender, pair);
-                SESSIONS.notifyAll();
-            }
+            SESSIONS.put(sender, pair);
+            // synchronized(SESSIONS) {
+            //     SESSIONS.notifyAll();
+            // }
             
         } catch (NoSuchAlgorithmException | InvalidKeyException | NoSuchPaddingException e) {
             throw new RuntimeException(e);
@@ -161,7 +171,10 @@ public class SecureEndpoint extends Endpoint {
 
     @Override
     public Message blockingReceive() {
-        Message receivedMessage = ENDPOINT.blockingReceive();
+        Message receivedMessage = msgQueue.poll();
+        if (receivedMessage == null) {
+            receivedMessage = ENDPOINT.blockingReceive();
+        }
         
         if (receivedMessage.getPayload() instanceof KeyExchangeMessage exchangeMessage) {
             processKeyExchangeMessage(receivedMessage.getSender(), exchangeMessage);
@@ -174,8 +187,10 @@ public class SecureEndpoint extends Endpoint {
 
     @Override
     public Message nonBlockingReceive() {
-        Message receivedMessage = ENDPOINT.nonBlockingReceive();
-        if (receivedMessage == null) return null;
+        Message receivedMessage = msgQueue.poll();
+        if (receivedMessage == null) {
+            receivedMessage = ENDPOINT.blockingReceive();
+        }
         
         if (receivedMessage.getPayload() instanceof KeyExchangeMessage exchangeMessage) {
             processKeyExchangeMessage(receivedMessage.getSender(), exchangeMessage);
